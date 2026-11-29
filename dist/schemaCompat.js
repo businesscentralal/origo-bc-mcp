@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 /**
  * Zod 4 emits a different JSON Schema than Zod 3 for the same tool input definitions
  * (AB#369). To keep the published tool input contract unchanged we restore the Zod 3
@@ -42,9 +43,13 @@ export function restoreZod3SchemaShape(node) {
 /** Wraps the SDK tools/list handler so the published input schemas keep their Zod 3 shape. */
 export function preserveToolSchemaContract(server) {
     const handlers = server.server._requestHandlers;
-    const original = handlers.get("tools/list");
-    if (!original)
-        return;
+    const original = handlers instanceof Map ? handlers.get("tools/list") : undefined;
+    if (!(handlers instanceof Map) || typeof original !== "function") {
+        // The SDK's wildcard export redirects package.json imports into dist/esm.
+        const sdkPackage = new URL("../../../package.json", import.meta.resolve("@modelcontextprotocol/sdk/server/mcp.js"));
+        const { version } = JSON.parse(readFileSync(sdkPackage, "utf8"));
+        throw new Error(`@modelcontextprotocol/sdk ${version}: tool schema contract cannot be preserved; expected server.server._requestHandlers to be a Map with a function at "tools/list".`);
+    }
     handlers.set("tools/list", async (req, extra) => {
         const result = await original(req, extra);
         for (const tool of result.tools ?? []) {
