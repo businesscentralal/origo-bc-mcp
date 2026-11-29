@@ -1,6 +1,6 @@
 {
   "name": "origo-bc-mcp-server",
-  "version": "0.1.2553",
+  "version": "0.1.2919",
   "description": "Origo Business Central MCP server (mcp.dynamics.is) — stdio + Streamable HTTP (127.0.0.1 by default), dual auth (OAuth 2.1 + x-origo-token).",
   "type": "module",
   "engines": {
@@ -15,7 +15,7 @@
     "docs/setup-from-tarball.md"
   ],
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.18.0",
+    "@modelcontextprotocol/sdk": "^1.32.0",
     "express": "^5.1.0",
     "jose": "^5.9.6",
     "zod": "^3.25.0"
