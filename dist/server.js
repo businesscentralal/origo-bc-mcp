@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { preserveToolSchemaContract } from "./schemaCompat.js";
 import { withStdioAuth } from "./auth/context.js";
 import { registerDiscoveryTools } from "./tools/discovery.js";
 import { registerWhoAmI } from "./tools/whoami.js";
@@ -67,6 +68,7 @@ export function buildServer() {
     registerDevServicesTools(server);
     registerCosmoTools(server);
     registerSessionBootstrap(server);
+    preserveToolSchemaContract(server);
     return server;
 }
 /**
@@ -88,6 +90,7 @@ export function buildLiteServer() {
     registerCloudEventsSkillTools(server); // 1 tool
     registerMemoryConfigTools(server); // 6 tools (user + company memory)
     registerSessionBootstrap(server); // 0 tools (prompts only)
+    preserveToolSchemaContract(server);
     return server;
 }
 //# sourceMappingURL=server.js.map

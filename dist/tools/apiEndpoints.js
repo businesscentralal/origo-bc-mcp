@@ -223,7 +223,7 @@ export function registerApiEndpointTools(server) {
                 .describe("Entity set name (e.g. 'customers'), or a whitelisted bound action 'extensions(<guid>)/Microsoft.NAV.install'."),
             method: z.enum(["GET", "POST", "PATCH", "DELETE"]).default("GET").describe("HTTP method."),
             id: z.string().optional().describe("Record GUID — required for PATCH and DELETE."),
-            body: z.record(z.unknown()).optional().describe("Request payload — required for POST and PATCH."),
+            body: z.record(z.string(), z.unknown()).optional().describe("Request payload — required for POST and PATCH."),
             etag: z.string().optional().describe("If-Match header value. Defaults to '*'."),
             filter: z.string().optional().describe("OData $filter (GET only)."),
             select: z.string().optional().describe("OData $select — comma-separated field names."),

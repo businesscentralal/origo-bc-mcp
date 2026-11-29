@@ -115,7 +115,7 @@ export function registerMemoryConfigTools(server) {
         inputSchema: {
             source: z.string().describe("Config source identifier."),
             id: z.string().describe("Config entry ID."),
-            data: z.unknown().describe("Data to store (string or JSON object)."),
+            data: z.unknown().optional().describe("Data to store (string or JSON object)."),
             encrypt: z.boolean().optional().describe("Encrypt the data before storing."),
             lcid: z.number().int().optional(),
             companyId: z.string().optional(),

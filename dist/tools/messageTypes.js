@@ -128,7 +128,7 @@ export function registerMessageTypeTools(server) {
             "First call get_message_type_help for the correct envelope structure.",
         inputSchema: {
             type: z.string().describe("The Cloud Events message type (e.g. 'Sales.Order.Post')."),
-            data: z.union([z.string(), z.record(z.unknown())]).optional().describe("Payload — string or JSON object."),
+            data: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("Payload — string or JSON object."),
             subject: z.string().optional().describe("Optional subject field."),
             async: z.boolean().optional().describe("If true, queues for async processing and returns a tracking ID."),
             lcid: z.number().int().optional(),
@@ -185,7 +185,7 @@ export function registerMessageTypeTools(server) {
         description: "Alias for invoke_message_type. Use invoke_message_type instead.",
         inputSchema: {
             type: z.string(),
-            data: z.union([z.string(), z.record(z.unknown())]).optional(),
+            data: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
             subject: z.string().optional(),
             lcid: z.number().int().optional(),
             companyId: z.string().optional(),

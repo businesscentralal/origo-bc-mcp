@@ -60,7 +60,7 @@ export function registerCosmoTools(server) {
         inputSchema: {
             backendUrl: backendUrlField,
             filter: z
-                .record(z.unknown())
+                .record(z.string(), z.unknown())
                 .optional()
                 .describe("Optional GetContainersFilter body (default {})."),
         },
@@ -145,7 +145,7 @@ export function registerCosmoTools(server) {
                 "COSMO_PREMIUM_WAIT_S or 1200; keep it under your MCP client's tool-call timeout)."),
             /** Extra fields for GitHub/ADO create bodies (org, repo, project, branch, …). */
             source: z
-                .record(z.unknown())
+                .record(z.string(), z.unknown())
                 .optional()
                 .describe("Additional create payload fields (e.g. organization, project, repository, branch)."),
             backendUrl: backendUrlField,
@@ -216,10 +216,10 @@ export function registerCosmoTools(server) {
             owner: z.string().optional(),
             state: z.enum(["Start", "Stop"]).optional(),
             sshEnabled: z.boolean().optional(),
-            autoStartInfo: z.record(z.unknown()).optional(),
-            autoStopInfo: z.record(z.unknown()).optional(),
-            inactivityInfo: z.record(z.unknown()).optional(),
-            customNavSettings: z.array(z.record(z.unknown())).optional(),
+            autoStartInfo: z.record(z.string(), z.unknown()).optional(),
+            autoStopInfo: z.record(z.string(), z.unknown()).optional(),
+            inactivityInfo: z.record(z.string(), z.unknown()).optional(),
+            customNavSettings: z.array(z.record(z.string(), z.unknown())).optional(),
             backendUrl: backendUrlField,
         },
     }, async (args) => {

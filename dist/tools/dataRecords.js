@@ -133,8 +133,8 @@ export function registerDataRecordTools(server) {
         inputSchema: {
             table: z.string().describe("BC table name."),
             data: z.array(z.object({
-                primaryKey: z.record(z.unknown()).describe("Key fields identifying the record."),
-                fields: z.record(z.unknown()).optional().describe("Non-key fields to write."),
+                primaryKey: z.record(z.string(), z.unknown()).describe("Key fields identifying the record."),
+                fields: z.record(z.string(), z.unknown()).optional().describe("Non-key fields to write."),
             })).describe("Array of records to write."),
             force: z.boolean().optional().describe("Bypass ChangeLog Write Guard when mode is 'Via force'."),
             lcid: z.number().int().optional(),
