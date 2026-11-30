@@ -238,6 +238,16 @@ export async function downloadToFile(url, destPath, headers) {
     };
 }
 /** Extract .app files from a zip buffer into destDir; returns ordered paths found. */
+/**
+ * Quote a value as a PowerShell single-quoted string literal. PowerShell
+ * treats ' and the typographic quotes \u2018 \u2019 \u201A \u201B as single
+ * quotes; doubling each one is the only escape inside '...'. Without this, a
+ * path containing a quote (e.g. from a download URL basename or a caller-
+ * supplied outputDir) could break out of the literal and run commands.
+ */
+export function psSingleQuote(value) {
+    return `'${value.replace(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
+}
 export async function extractAppsFromZip(zipPath, destDir) {
     // Prefer unzip CLI if present; fallback to manual central-directory free approach via `unzip`.
     mkdirSync(destDir, { recursive: true });
@@ -250,7 +260,12 @@ export async function extractAppsFromZip(zipPath, destDir) {
     catch {
         // Windows / no unzip: try PowerShell Expand-Archive
         try {
-            await execFileAsync("powershell", ["-NoProfile", "-Command", `Expand-Archive -LiteralPath '${zipPath}' -DestinationPath '${destDir}' -Force`], { timeout: 120_000 });
+            await execFileAsync("powershell", [
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                `Expand-Archive -LiteralPath ${psSingleQuote(zipPath)} -DestinationPath ${psSingleQuote(destDir)} -Force`,
+            ], { timeout: 120_000 });
         }
         catch (e) {
             throw new Error(`Failed to extract zip (need unzip or PowerShell Expand-Archive): ${e instanceof Error ? e.message : e}`);
