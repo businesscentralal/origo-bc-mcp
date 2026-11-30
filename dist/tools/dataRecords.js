@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, fetchAllPages, validateTableName, toMarkdownTable, json, } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerDataRecordTools(server) {
     // ── get_records ───────────────────────────────────────────────────────────
     server.registerTool("get_records", {

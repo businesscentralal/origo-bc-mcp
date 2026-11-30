@@ -1,7 +1,7 @@
 import { getAuthContext } from "../auth/context.js";
 import { getSelection } from "../session/store.js";
 import { resolveTarget, bcTask, json } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerWhoAmI(server) {
     server.registerTool("who_am_i", {
         title: "Who am I",

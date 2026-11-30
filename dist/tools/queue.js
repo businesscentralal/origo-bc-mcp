@@ -2,7 +2,7 @@
  * Queue tools — queue_get_status, queue_retry, queue_cancel.
  *
  * All three use direct BC REST endpoints (/queues/<id>/Microsoft.NAV.*)
- * rather than Cloud Events message types — BC has no Queue.Status/Retry/Cancel
+ * rather than Bifröst message types — BC has no Queue.Status/Retry/Cancel
  * message type handlers; the queue is a direct REST API.
  */
 import { z } from "zod";

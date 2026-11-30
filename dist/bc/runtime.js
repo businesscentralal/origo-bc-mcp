@@ -1,5 +1,5 @@
 /**
- * Core BC runtime — sends Cloud Events to BC and follows data URLs.
+ * Core BC runtime — sends Bifröst messages to BC and follows data URLs.
  * Ported from the legacy server's shared/bcRuntime.js.
  */
 import { config } from "../config.js";
@@ -7,14 +7,12 @@ import { getAuthContext } from "../auth/context.js";
 import { getSelection } from "../session/store.js";
 import { assertTenantAccess } from "../auth/tenantAccess.js";
 import { getBcAccessToken, listCompanies, onPremAuthHeader } from "./client.js";
+import { MCP_SOURCE } from "./constants.js";
 const BC_HOST = "api.businesscentral.dynamics.com";
 const FETCH_ALL_BATCH_SIZE = 1000;
 /** Hard cap on total records returned by fetchAllPages to prevent OOM on large tables. */
 const FETCH_ALL_MAX_RECORDS = 10_000;
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
 const CUSTOM_API_GROUP = "bifrost";
-const LEGACY_CUSTOM_API_GROUP_SAAS = "cloudEvent";
-const LEGACY_CUSTOM_API_GROUP_ON_PREM = "cloudevent";
 function dbg(...args) {
     if (config.debug)
         console.log("[BC]", ...args);
@@ -32,38 +30,31 @@ async function bcFetch(url, init, retries = 3) {
     }
     throw new Error(`BC fetch failed after ${retries} retries`);
 }
-function buildCustomApiRoutes(tenantId, environment, companyId, resource) {
+function buildCustomApiRoute(tenantId, environment, companyId, resource) {
     const ctx = getAuthContext();
-    const legacyGroup = ctx.conn.onPrem ? LEGACY_CUSTOM_API_GROUP_ON_PREM : LEGACY_CUSTOM_API_GROUP_SAAS;
-    const groups = [CUSTOM_API_GROUP, legacyGroup];
     if (ctx.conn.onPrem) {
         const base = ctx.conn.baseUrl.replace(/\/$/, "");
         const tenant = ctx.conn.onPremTenant ?? "default";
-        return groups.map((group) => ({
-            group,
-            basePath: `${base}/api/origo/${group}/v1.0/companies(${companyId})/${resource}`,
+        return {
+            basePath: `${base}/api/origo/${CUSTOM_API_GROUP}/v1.0/companies(${companyId})/${resource}`,
             querySuffix: `?tenant=${encodeURIComponent(tenant)}`,
-        }));
+        };
     }
-    return groups.map((group) => ({
-        group,
-        basePath: `https://${BC_HOST}/v2.0/${tenantId}/${environment}/api/origo/${group}/v1.0/companies(${companyId})/${resource}`,
+    return {
+        basePath: `https://${BC_HOST}/v2.0/${tenantId}/${environment}/api/origo/${CUSTOM_API_GROUP}/v1.0/companies(${companyId})/${resource}`,
         querySuffix: "",
-    }));
+    };
 }
-async function bcFetchCustomApi(routes, urlSuffix, init) {
-    for (let i = 0; i < routes.length; i++) {
-        const route = routes[i];
-        const url = `${route.basePath}${urlSuffix}${route.querySuffix}`;
-        const res = await bcFetch(url, init);
-        if (res.status === 404 && i < routes.length - 1) {
-            await res.text();
-            dbg(`  ${route.group} endpoint not found; retrying legacy endpoint`);
-            continue;
-        }
-        return { res, route, url };
+async function bcFetchCustomApi(route, urlSuffix, init) {
+    const url = `${route.basePath}${urlSuffix}${route.querySuffix}`;
+    const res = await bcFetch(url, init);
+    // A keyed queue action can return 404 for an expired or unknown queue ID.
+    // Only collection POSTs indicate that the Foundation API is unavailable.
+    if (res.status === 404 && init.method === "POST" && urlSuffix === "") {
+        await res.text();
+        throw new Error("Bifröst Foundation is not installed or its API is unavailable (HTTP 404). Install Bifrost Foundation from AppSource and check the company and tenant.");
     }
-    throw new Error("No custom API routes configured.");
+    return { res, route, url };
 }
 // ── Company resolution ──────────────────────────────────────────────────────
 const companiesCache = new Map();
@@ -148,18 +139,18 @@ export function bcResponseError(result) {
 export async function bcTask(tenantId, environment, companyId, envelope) {
     const ctx = getAuthContext();
     let auth;
-    let routes;
+    let route;
     if (ctx.conn.onPrem) {
         auth = onPremAuthHeader(ctx.conn);
-        routes = buildCustomApiRoutes(tenantId, environment, companyId, "tasks");
+        route = buildCustomApiRoute(tenantId, environment, companyId, "tasks");
     }
     else {
         const token = await getBcAccessToken(tenantId);
         auth = `Bearer ${token}`;
-        routes = buildCustomApiRoutes(tenantId, environment, companyId, "tasks");
+        route = buildCustomApiRoute(tenantId, environment, companyId, "tasks");
     }
     dbg(`  type=${envelope.type} subject=${envelope.subject || ""}`);
-    const { res, url: taskUrl } = await bcFetchCustomApi(routes, "", {
+    const { res, url: taskUrl } = await bcFetchCustomApi(route, "", {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: JSON.stringify(envelope),
@@ -235,7 +226,7 @@ export async function bcTask(tenantId, environment, companyId, envelope) {
 }
 // ── bcQueuePost — POST to BC's /queues endpoint ─────────────────────────────
 /**
- * Posts a Cloud Event to the BC /queues endpoint for async processing.
+ * Posts a Bifröst message to the BC /queues endpoint for async processing.
  * Returns the raw response (statusCode + parsed body).
  * Use this instead of bcTask for queue_message_type — BC has no Queue.Post
  * message type handler; the queue is a direct REST endpoint.
@@ -243,18 +234,18 @@ export async function bcTask(tenantId, environment, companyId, envelope) {
 export async function bcQueuePost(tenantId, environment, companyId, envelope) {
     const ctx = getAuthContext();
     let auth;
-    let routes;
+    let route;
     if (ctx.conn.onPrem) {
         auth = onPremAuthHeader(ctx.conn);
-        routes = buildCustomApiRoutes(tenantId, environment, companyId, "queues");
+        route = buildCustomApiRoute(tenantId, environment, companyId, "queues");
     }
     else {
         const token = await getBcAccessToken(tenantId);
         auth = `Bearer ${token}`;
-        routes = buildCustomApiRoutes(tenantId, environment, companyId, "queues");
+        route = buildCustomApiRoute(tenantId, environment, companyId, "queues");
     }
     dbg(`  type=${envelope.type} subject=${envelope.subject || ""}`);
-    const { res, url: queueUrl } = await bcFetchCustomApi(routes, "", {
+    const { res, url: queueUrl } = await bcFetchCustomApi(route, "", {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: JSON.stringify(envelope),
@@ -275,13 +266,13 @@ async function resolveQueueAuth(tenantId, environment, companyId) {
     if (ctx.conn.onPrem) {
         return {
             auth: onPremAuthHeader(ctx.conn),
-            routes: buildCustomApiRoutes(tenantId, environment, companyId, "queues"),
+            route: buildCustomApiRoute(tenantId, environment, companyId, "queues"),
         };
     }
     const token = await getBcAccessToken(tenantId);
     return {
         auth: `Bearer ${token}`,
-        routes: buildCustomApiRoutes(tenantId, environment, companyId, "queues"),
+        route: buildCustomApiRoute(tenantId, environment, companyId, "queues"),
     };
 }
 function mapQueueStatus(statusCode, raw, bcResponse) {
@@ -305,8 +296,8 @@ function mapQueueStatus(statusCode, raw, bcResponse) {
     return { status: "unknown", message: `Unexpected queue status response (HTTP ${statusCode})` };
 }
 export async function bcQueueStatus(tenantId, environment, companyId, queueId) {
-    const { auth, routes } = await resolveQueueAuth(tenantId, environment, companyId);
-    const { res, route, url: statusUrl } = await bcFetchCustomApi(routes, `(${queueId})/Microsoft.NAV.GetStatus`, {
+    const { auth, route } = await resolveQueueAuth(tenantId, environment, companyId);
+    const { res, url: statusUrl } = await bcFetchCustomApi(route, `(${queueId})/Microsoft.NAV.GetStatus`, {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -376,8 +367,8 @@ export async function bcQueueStatus(tenantId, environment, companyId, queueId) {
     };
 }
 export async function bcQueueRetry(tenantId, environment, companyId, queueId) {
-    const { auth, routes } = await resolveQueueAuth(tenantId, environment, companyId);
-    const { res, url: retryUrl } = await bcFetchCustomApi(routes, `(${queueId})/Microsoft.NAV.RetryTask`, {
+    const { auth, route } = await resolveQueueAuth(tenantId, environment, companyId);
+    const { res, url: retryUrl } = await bcFetchCustomApi(route, `(${queueId})/Microsoft.NAV.RetryTask`, {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -391,8 +382,8 @@ export async function bcQueueRetry(tenantId, environment, companyId, queueId) {
     return { statusCode: res.status, status, message, ...(raw ? { _raw: raw } : {}) };
 }
 export async function bcQueueCancel(tenantId, environment, companyId, queueId) {
-    const { auth, routes } = await resolveQueueAuth(tenantId, environment, companyId);
-    const { res, url: cancelUrl } = await bcFetchCustomApi(routes, `(${queueId})/Microsoft.NAV.CancelTask`, {
+    const { auth, route } = await resolveQueueAuth(tenantId, environment, companyId);
+    const { res, url: cancelUrl } = await bcFetchCustomApi(route, `(${queueId})/Microsoft.NAV.CancelTask`, {
         method: "POST",
         headers: { Authorization: auth, "Content-Type": "application/json" },
         body: JSON.stringify({}),

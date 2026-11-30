@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, json } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerIncomingDocumentTools(server) {
     server.registerTool("create_incoming_document", {
         title: "Create incoming document",

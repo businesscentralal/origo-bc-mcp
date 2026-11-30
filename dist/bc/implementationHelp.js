@@ -3,7 +3,7 @@
  *
  * Three shapes are live at the same time, depending on which app handles the call:
  *
- * 1. **Markdown** (legacy Origo Cloud Events Core, Bifrost Foundation before core#183):
+ * 1. **Markdown** (Bifrost Foundation before core#183):
  *    `datacontenttype: text/markdown`, so `bcTask` returns `{ result: "<markdown>" }`.
  * 2. **JSON array** (Foundation core#183): `{ status, result: [ { name, …catalogue fields…, markdown } ] }`.
  *    The markdown ends with a shared "Errors and warnings" section.

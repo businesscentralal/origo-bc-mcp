@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, json } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerTranslationTools(server) {
     server.registerTool("get_field_translation", {
         title: "Get field translation",

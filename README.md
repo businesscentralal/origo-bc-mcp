@@ -1,6 +1,6 @@
 # origo-bc-mcp-server
 
-Origo Business Central MCP server — connects AI clients (VS Code Copilot, Claude Desktop, etc.) to Business Central via the Cloud Events API.
+Origo Business Central MCP server — connects AI clients (VS Code Copilot, Claude Desktop, etc.) to Business Central via the Bifröst API.
 
 **Setting this up for the first time? Start at the [installation overview](#installation-overview)** — it takes four parts, two of which are inside Business Central.
 
@@ -10,21 +10,21 @@ Origo Business Central MCP server — connects AI clients (VS Code Copilot, Clau
 |------|-------|-------------|
 | Discovery | `who_am_i`, `bc_list_tenants`, `bc_list_environments`, `bc_list_companies`, `bc_select`, `bc_get_selection` | Auth check and tenant/environment/company selection |
 | Table metadata | `list_tables`, `get_table_info`, `get_table_fields`, `get_table_relations`, `get_table_permissions`, `get_page_url` | AL table/field schema introspection |
-| Data records | `get_records`, `set_records`, `get_record_ids`, `get_document_lines`, `batch_records` | Read/write any BC table via Cloud Events |
+| Data records | `get_records`, `set_records`, `get_record_ids`, `get_document_lines`, `batch_records` | Read/write any BC table via Bifröst |
 | Search | `search_customers`, `search_vendors`, `search_items`, `search_gl_accounts`, `search_bank_accounts`, `search_employees`, `search_contacts`, `search_resources`, `search_fixed_assets`, `search_projects`, `search_records` | Full-text search across common master data |
 | Totals & aging | `get_record_count`, `get_decimal_total`, `compute_customer_aging`, `compute_vendor_aging`, `compute_period_breakdown`, `compute_period_to_date` | Aggregations without pulling raw rows |
-| Message types | `list_message_types`, `get_message_type_help`, `call_message_type`, `invoke_message_type` (lite) | Generic access to any BC Cloud Event message type |
-| Queue | `queue_get_status`, `queue_retry`, `queue_cancel` | Manage async Cloud Event queue tasks |
+| Message types | `list_message_types`, `get_message_type_help`, `call_message_type`, `invoke_message_type` (lite) | Generic access to any BC Bifröst message type |
+| Queue | `queue_get_status`, `queue_retry`, `queue_cancel` | Manage async Bifröst message queue tasks |
 | Translations | `get_field_translations`, `get_field_translation`, `set_field_translation` | Multi-language field translation management |
 | Integration timestamps | `get_integration_timestamp`, `set_integration_timestamp`, `reverse_integration_timestamp` | Track last-sync watermarks for external integrations |
-| Memory & config | `list_company_memory`, `get_company_memory`, `set_company_memory`, `list_user_memory`, `get_user_memory`, `set_user_memory`, `get_config`, `set_config` | Persistent notes/config stored in BC's Cloud Event Config Store |
+| Memory | `list_company_memory`, `get_company_memory`, `set_company_memory`, `list_user_memory`, `get_user_memory`, `set_user_memory` | Persistent company and user memory in Bifröst Foundation |
 | Incoming documents | `create_incoming_document`, `extract_incoming_document_attachments`, `process_incoming_document` | Upload and process incoming document attachments |
 | Crypto | `encrypt_data`, `encode_base64`, `decode_base64` | AES-256-GCM encryption and base64 helpers |
 | Business events | `list_bc_business_event_definitions`, `list_bc_business_event_subscriptions`, `create_bc_business_event_subscription`, `delete_bc_business_event_subscription`, `renew_bc_business_event_subscription` | Manage `[ExternalBusinessEvent]` subscriptions |
 | **API/OData testing** | `bc_list_api_endpoints`, `bc_get_api_metadata`, `bc_api_request` | Discover, inspect, and test any BC API v2.0 or custom API page endpoint — full CRUD (GET/POST/PATCH/DELETE), `$metadata` parsing (fields, keys, nav properties), and OData query support (`$filter`, `$select`, `$top`, `$orderby`, `$expand`); whitelisted bound actions (POST `extensions(<guid>)/Microsoft.NAV.install` / `uninstall` / `uninstallAndDeleteExtensionData` / `unpublish`, automation route by default) |
 | **Developer Services** | `bc_dev_get_metadata`, `bc_dev_get_symbols`, `bc_dev_publish_app`, `bc_dev_publish_artifact`, `bc_dev_uninstall_app`, `bc_dev_unpublish_app`, `bc_dev_install_app`, `bc_dev_sync_app`, `bc_dev_clean_app_data`, `bc_dev_assign_premium_plan`, `bc_dev_run_tests` | AL publish/cleanup against BC Developer Services + Automation API; app install/sync/data clean-up, Premium plan assignment and unit tests over Cosmo SSH |
 | **Cosmo Alpaca** | `cosmo_list_containers`, `cosmo_get_container`, `cosmo_create_container`, `cosmo_update_container`, `cosmo_delete_container`, `cosmo_deploy_app`, `cosmo_get_app_info`, `cosmo_ssh_info`, `cosmo_ensure_ssh`, `cosmo_restart_nst`, `cosmo_whoami_config` | Cosmo Alpaca container lifecycle, feed deploy, SSH info and recovery, NST restart (Bearer; independent of BC auth) |
-| Skills | `get_cloud_events_api_skill` | Bundled reference docs for the Cloud Events API |
+| Skills | `get_bifrost_api_skill` | API reference from the connected Bifröst Foundation tenant |
 
 ## Installation overview
 
@@ -36,7 +36,7 @@ D are inside Business Central and are easy to miss.
 |------|-------|------|
 | **[A](#part-a--your-machine)** | Your machine | Install the MCP server and configure the connection |
 | **[B](#part-b--entra-azure)** | Entra (Azure) | App registration with access to BC |
-| **[C](#part-c--origo-cloud-events-core-extension)** | Business Central | Install the Origo Cloud Events Core extension |
+| **[C](#part-c--bifröst-foundation)** | Business Central | Install Bifröst Foundation |
 | **[D](#part-d--register-the-app-in-bc-and-grant-permissions)** | Business Central | Register the app and grant it permissions |
 
 Part A on its own gives you a server that starts, authenticates, and returns
@@ -191,28 +191,22 @@ decided in Part D.
 
 ---
 
-## Part C — Origo Cloud Events Core extension
+## Part C — Bifröst Foundation
 
-The server runs every data call and every action through the custom API that this
-extension publishes:
+Install **Bifrost Foundation** from AppSource in Business Central:
+**Extension Management → Manage → Extension Marketplace**.
 
+Bifröst data tools and message operations require these endpoints on both SaaS
+and on-premises installations:
+
+```text
+/api/origo/bifrost/v1.0/companies(<guid>)/tasks
+/api/origo/bifrost/v1.0/companies(<guid>)/queues
 ```
-/api/origo/{bifrost|cloudEvent}/v1.0/companies(<guid>)/tasks
-```
 
-(The server tries the `bifrost` group first and falls back to the legacy
-`cloudEvent` group — `cloudevent` on-prem.)
-
-Without the extension almost nothing works — not `who_am_i`, `get_records`,
-`list_message_types`, nor any message type.
-
-Install it in BC: **Extension Management → Manage → Extension Marketplace**
-(AppSource), or **Upload Extension** for a `.app` file.
-
-> **Silent failure warning.** The standard BC API (`/api/v2.0/`) keeps working
-> perfectly without the extension. So `bc_api_request` returns correct data while
-> `get_records` returns empty results and no error at all. It looks like an empty
-> company, not a broken install. **When those two disagree, suspect the extension.**
+A 404 reports that Bifröst Foundation is not installed or its API is unavailable.
+Check the installed app, company and tenant. Standard BC API tools can still work
+without Foundation; they do not establish that Bifröst is installed.
 
 ---
 
@@ -239,23 +233,28 @@ Under **User Permission Sets** on that entry:
 
 | Set | Name |
 |-----|------|
-| `CE FULL ACCESS ORI` | Full Access |
+| `BIFROST Full ori` | Full Access |
 
 **Production** — least privilege. The base set plus whichever gates you need:
 
 | Set | Name | Opens |
 |-----|------|-------|
-| `CE API ACCESS ORI` | API Access | Base — always required |
-| `CE JOB POST ORI` | Project Posting Gate | Posting to projects |
-| `CE WHSE POST ORI` | Warehouse Posting Gate | Picks and warehouse postings |
-| `CE ITEM POST ORI` | Item Posting Gate | Item ledger entries |
-| `CE G/L POST ORI` | G/L Posting Gate | General ledger postings |
-| `CE READ ALL ORI` | Read-Only | Read access only |
+| `BIFROST API ori` | API Access | Base — always required |
+| `BIFROST Job Post ori` | Project Posting Gate | Posting to projects |
+| `BIFROST ItemPost ori` | Item Posting Gate | Item ledger entries |
+| `BIFROST GL Post ori` | G/L Posting Gate | General ledger postings |
+| `BIFROST Read ori` | Read-Only | Read access only |
+
+Foundation has no separate warehouse posting gate permission set. Warehouse postings
+need the extension that provides the requested `Warehouse.*` message type, its documented
+posting permissions, and standard BC warehouse permissions, in addition to
+`BIFROST API ori`. Check the installed handler with `get_message_type_help` before
+posting; `BIFROST ItemPost ori` covers item posting and is not a general warehouse gate.
 
 The app also needs standard BC permissions (`D365 FULL ACCESS` or equivalent).
 
-`CE READ ALL ORI` is **not** sufficient on its own — not even for pure reading.
-Every call writes a record to the Cloud Event Message table, so the base access
+`BIFROST Read ori` is **not** sufficient on its own — not even for pure reading.
+Every call writes a record to the Bifröst Message table (`Message ori`), so the base access
 has to be there.
 
 ### 3. Change Log Write Guard (writes only)
@@ -265,7 +264,7 @@ on it stops with:
 
 ```
 Field "1" in table 167 must be included in the change log write guard setup
-to be updated via Cloud Events.
+to be updated via Bifröst.
 ```
 
 If the MCP connection needs to change particular fields, add them to the **Change
@@ -352,9 +351,9 @@ origo-bc-mcp-server clean
 Removes the entire `local.settings.json`, all `origo-bc-*` entries from VS Code's `mcp.json`, and all desktop shortcuts. Use this to start fresh. Prompts for confirmation.
 ## Server modes (full vs lite)
 
-By default the server runs in **full mode** — all tool groups from the Features table above are registered (~89 tools). This is best for capable models (GPT-4o, Claude Sonnet, etc.) that handle large tool sets well.
+By default the server runs in **full mode** — all tool groups from the Features table above are registered (92 tools). This is best for capable models (GPT-4o, Claude Sonnet, etc.) that handle large tool sets well.
 
-**Lite mode** registers a reduced set (~25 tools) built around `invoke_message_type` as a universal entry point, plus data records, aging, period breakdown, crypto, memory, and the Cloud Events skill doc. Use this for local/smaller LLMs that get confused or slow down with too many tool definitions. The API endpoint testing tools (`bc_list_api_endpoints`, `bc_get_api_metadata`, `bc_api_request`) are **not** included in lite mode.
+**Lite mode** registers a reduced set (25 tools, including the deprecated skill alias) built around `invoke_message_type` as a universal entry point, plus data records, aging, period breakdown, crypto, memory, and the Bifröst API reference. Use this for local/smaller LLMs that get confused or slow down with too many tool definitions. The API endpoint testing tools (`bc_list_api_endpoints`, `bc_get_api_metadata`, `bc_api_request`) are **not** included in lite mode.
 
 Enable lite mode with an environment variable:
 
@@ -622,11 +621,11 @@ Real messages from installs, and what is actually behind them:
 
 | Message | Cause | Fix |
 |---------|-------|-----|
-| `No HTTP resource was found … /cloudEvent/v1.0/…/tasks` (404) | Cloud Events Core extension not installed | [Part C](#part-c--origo-cloud-events-core-extension) |
-| `Sorry, the current permissions prevented the action.` (TableData 10075497 Cloud Event Message IndirectInsert) | App has no CE permission sets | [Part D.2](#2-grant-permissions) |
+| `No HTTP resource was found … /bifrost/v1.0/…/tasks` (404) | Bifröst Foundation not installed | [Part C](#part-c--bifröst-foundation) |
+| `Sorry, the current permissions prevented the action.` (TableData 10077897 Message ori IndirectInsert) | App lacks BIFROST permission sets | [Part D.2](#2-grant-permissions) |
 | `Field "N" in table X must be included in the change log write guard setup` | Field is not on the write allowlist | [Part D.3](#3-change-log-write-guard-writes-only) |
 | `Company '<name>' not found` | Stale `companyId` in the settings file | [Part A.4](#4-the-settings-file) |
-| `get_records` returns 0 rows but `bc_api_request` returns data | Extension missing — silent failure | [Part C](#part-c--origo-cloud-events-core-extension) |
+| `get_records` reports HTTP 404 but standard API tools return data | Bifröst Foundation API unavailable | [Part C](#part-c--bifröst-foundation) |
 | `No auth context — request reached a tool without authentication` | `devConnection` missing or unresolvable — **or `local.settings.json` is invalid JSON** | [Part A.4](#4-the-settings-file) |
 | `Invalid expression of type: table view` | Wrong filter syntax | Use BC format: `WHERE(Job No.=FILTER(000573))` |
 | `Authentication_InvalidCredentials` | Bad or expired credentials | `origo-bc-mcp-server verify` |
@@ -696,7 +695,7 @@ tenants), exactly like `x-origo-token`.
   `companyId`, `companyName`) — Basic auth against an on-prem BC REST base URL.
   Mirrors the legacy `BC_ONPREM_*` mode. `bc_list_companies` returns the
   configured company; data calls use `Basic base64(user:key)` against
-  `{baseUrl}/api/origo/cloudevent/v1.0/...?tenant=...`.
+  `{baseUrl}/api/origo/bifrost/v1.0/...?tenant=...`.
 - **SaaS** (`tenantId`, `clientId`, `authType`, `clientSecret` or `refreshToken`,
   `environment`, `companyId`) — Entra. `authType: "s2s"` uses the client secret
   (the normal case); `authType: "user"` uses a refresh token. See
@@ -865,9 +864,8 @@ Scaffold + dual auth + tenant access guard + discovery tools are in place and
 compile/run. Next: migrate the ~40+ BC tools from the legacy server (`api/mcp/tools/*`)
 into `src/tools/`, then deploy to dev via Azure DevOps.
 
-Further notes live in the `docs/` folder of the source repository on Azure DevOps
-(`BC-PTE-CloudEvents` → **Cloud Events MCP**). They are not part of this published
-package:
+Further notes live in the `docs/` folder of the source repository on Azure DevOps.
+They are not part of this published package:
 
 - **`docs/PROJECT-STATUS.md`** — full state, decisions, tool-migration inventory,
   open questions, resume checklist.
@@ -988,7 +986,7 @@ curl http://localhost:3000/healthz
 
 ### Install from tarball
 
-The server is also published to the Azure Artifacts feed `BC-PTE-CloudEvents` for
+The server is also published to the Azure Artifacts feed for
 local dev/test on Windows and macOS. Installing from GitHub
 ([Part A.2](#2-install-from-github)) is the simpler route and is what these
 instructions assume.
@@ -997,3 +995,17 @@ If you install from the feed or from a downloaded tarball instead, the setup
 guides live in the `docs/` folder of the source repository on Azure DevOps
 (`docs/setup-from-tarball.md`, `docs/setup-macos.md`, `docs/setup-windows.md`).
 Everything from [Part B](#part-b--entra-azure) onwards is identical either way.
+
+### Migration to 0.2.0
+
+Use `get_bifrost_api_skill` and the `bifrost_development` prompt. `get_cloud_events_api_skill`
+remains a deprecated alias in 0.2.0 and will be removed in 0.3.0; update saved
+client configurations before upgrading to 0.3.0. The old development prompt
+name is removed. `get_config` and `set_config` are removed because Foundation has
+no equivalent generic config store. Existing legacy config-store entries remain in BC,
+but are no longer accessible through MCP; this release does not migrate them.
+Export any needed values using your existing BC access before upgrading and move them
+to an application-specific configuration store. Company and user memory tools remain available.
+Integration timestamps use Foundation's `Integration ori` table. The skill loader
+requires a BC connection and reads `Help.Implementation.Get` for `Help.Bifrost.Get`;
+its reference follows the installed Foundation version.

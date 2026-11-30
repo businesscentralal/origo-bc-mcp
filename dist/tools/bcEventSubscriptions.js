@@ -1,6 +1,6 @@
 /**
  * BC External Business Event Subscription tools.
- * Uses the BC Runtime REST API (not Cloud Events tasks).
+ * Uses the BC Runtime REST API (not Bifröst tasks).
  */
 import { z } from "zod";
 import { resolveTarget, json } from "../bc/runtime.js";

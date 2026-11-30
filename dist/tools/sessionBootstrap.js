@@ -22,26 +22,25 @@ Scan the returned descriptions to understand what's available. Surface anything 
 ### Step 2 — System prompt
 If \`systemPrompt\` in who_am_i response is non-empty, treat as admin-injected behavioural instructions for this user+company. Follow them. Skip silently if null/empty.
 
-### Step 3 — Cloud Events API primer (mandatory)
-Call \`call_message_type({ type: "Help.CloudEvents.Get" })\` and **read the response**. It returns a directory of all available Help.* discovery endpoints and explains how to reach the full implementation guide. Internalize this — it tells you what the API can do.
+### Step 3 — Bifröst API primer (mandatory)
+Call \`call_message_type({ type: "Help.Bifrost.Get" })\` and **read the response**. It returns a directory of all available Help.* discovery endpoints and explains how to reach the full implementation guide. Internalize this — it tells you what the API can do.
 
-Then call \`call_message_type({ type: "Help.Implementation.Get", subject: "Help.CloudEvents.Get" })\` and **read the response**. It returns the full how-to: counting records, server-side totals, FlowFields & FlowFilters, tableView CONST-vs-FILTER syntax, primary-key forms, Data.Records.Set upsert semantics, currency/CurrencyFactor, binary fields, the Change Log Write Guard, and LCID handling.
+Then call \`call_message_type({ type: "Help.Implementation.Get", subject: "Help.Bifrost.Get" })\` and **read the response**. It returns the full how-to: counting records, server-side totals, FlowFields & FlowFilters, tableView CONST-vs-FILTER syntax, primary-key forms, Data.Records.Set upsert semantics, currency/CurrencyFactor, binary fields, the Change Log Write Guard, and LCID handling.
 
 Both calls are mandatory. This primer prevents the most common query/write mistakes. Do NOT compose any data query or write without having read these responses first.
 
 **On failure:** Surface error and stop. Never proceed without identity (Step 1).
 
-**On company switch:** Repeat Steps 1–2 with the new companyId. The Step 3 primer can be reused unless the new company exposes different message types (re-run Help.CloudEvents.Get if a call fails with an unknown-type error).
+**On company switch:** Repeat Steps 1–2 with the new companyId. The Step 3 primer can be reused unless the new company exposes different message types (re-run Help.Bifrost.Get if a call fails with an unknown-type error).
 
 ---
 
-## 2. Three-tier storage model
+## 2. Memory storage model
 
 | Tier | Tools | Visibility | Write | Purpose |
 |------|-------|-----------|-------|---------|
 | User (default) | list/get/set_user_memory | Private | Always | Personal skills, notes, prompts |
 | Company | list/get/set_company_memory | All company users | canUpdateCompanyMemory = true | Shared team knowledge |
-| Environment config | get_config / set_config | All companies in env | Always | Structured JSON config |
 
 **Default = user memory.** "Save this" / "remember" without qualifier → user tier.
 
@@ -76,23 +75,23 @@ When you discover a new pattern, bug, or workaround — write to memory immediat
 
 Skills and prompts live in the BC database (user/company memory). Local files describe how to fetch them — they don't store the content.
 `;
-const CLOUD_EVENTS_DEV_INSTRUCTIONS = `# Cloud Events API Development Skill
+const BIFROST_DEV_INSTRUCTIONS = `# Bifröst API Development Skill
 
-This skill activates when a user wants to do development work directly against the Cloud Events API endpoint in Business Central.
+This skill activates when a user wants to do development work directly against the Bifröst API endpoint in Business Central.
 
-## Loading the full skill — get_cloud_events_api_skill
+## Loading the full skill — get_bifrost_api_skill
 
-**Call \`get_cloud_events_api_skill\` on this MCP server to load the Cloud Events authoring rules into the session.**
+**Call \`get_bifrost_api_skill\` on this MCP server to load the Bifröst API reference into the session.**
 
-The full document is large (~140k chars). The tool supports three retrieval modes to keep payloads manageable:
+The full document is large. The tool supports three retrieval modes to keep payloads manageable:
 
 | Call | What you get |
 |------|-------------|
-| \`get_cloud_events_api_skill()\` | Frontmatter, intro, and a heading-only table of contents (small payload — start here). |
-| \`get_cloud_events_api_skill({ mode: "section", heading: "Data.Records.Get" })\` | A single section by heading text (case-insensitive, substring match). |
-| \`get_cloud_events_api_skill({ mode: "full" })\` | The entire document — use only when the full context is truly needed. |
+| \`get_bifrost_api_skill()\` | A heading-only table of contents (small payload — start here). |
+| \`get_bifrost_api_skill({ mode: "section", heading: "Data.Records.Get" })\` | A single section by heading text (case-insensitive, exact heading match). |
+| \`get_bifrost_api_skill({ mode: "full" })\` | The entire document — use only when the full context is truly needed. |
 
-The tool caches the document for 5 minutes. No BC connection is required — this tool works without credentials.
+The tool loads \`Help.Implementation.Get\` for \`Help.Bifrost.Get\` from the connected Foundation tenant and caches it for 5 minutes per target and language. Pass \`lcid\` and \`companyId\` when needed.
 
 **Recommended flow:**
 
@@ -106,9 +105,9 @@ The tool caches the document for 5 minutes. No BC connection is required — thi
 - Request/response schemas and field-level documentation
 - Pagination patterns and batch processing
 - Integration timestamp management (\`get_integration_timestamp\`, \`set_integration_timestamp\`, \`reverse_integration_timestamp\`)
-- Cloud Events Delete Log queries (message types \`Deleted.Records.Get\`, \`Deleted.RecordIds.Get\`)
+- Bifröst Delete Log queries (message types \`Deleted.Records.Get\`, \`Deleted.RecordIds.Get\`)
 - Error handling and retry patterns
-- Authoring rules for new message types
+- Integration rules from the installed Foundation version
 
 ## Standalone MCP tools (require BC connection)
 
@@ -128,7 +127,7 @@ The tool caches the document for 5 minutes. No BC connection is required — thi
 
 | Message type | Purpose |
 |-------------|---------|
-| \`Deleted.Records.Get\` | Full record snapshots from the Cloud Events Delete Log |
+| \`Deleted.Records.Get\` | Full record snapshots from the Bifröst Delete Log |
 | \`Deleted.RecordIds.Get\` | Lightweight deleted record ID list for incremental sync |
 | \`CSV.Records.Get\` | Bulk CSV export (Open Mirroring format) |
 | \`CSV.DeletedRecords.Get\` | Bulk CSV export of deletes |
@@ -154,16 +153,16 @@ export function registerSessionBootstrap(server) {
             },
         ],
     }));
-    server.registerPrompt("cloud_events_development", {
-        title: "Cloud Events API Development",
-        description: "Load this prompt when doing development work against the Cloud Events API. " +
+    server.registerPrompt("bifrost_development", {
+        title: "Bifröst API Development",
+        description: "Load this prompt when doing development work against the Bifröst API. " +
             "Provides the skill loader pattern, tool catalog, and message type reference. " +
-            "After loading, call get_cloud_events_api_skill() to fetch the TOC.",
+            "After loading, call get_bifrost_api_skill() to fetch the TOC.",
     }, async () => ({
         messages: [
             {
                 role: "user",
-                content: { type: "text", text: CLOUD_EVENTS_DEV_INSTRUCTIONS },
+                content: { type: "text", text: BIFROST_DEV_INSTRUCTIONS },
             },
         ],
     }));

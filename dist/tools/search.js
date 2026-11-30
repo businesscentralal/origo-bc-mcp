@@ -3,7 +3,7 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, toMarkdownTable, json } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 const ENTITIES = [
     { name: "search_customers", title: "Search customers", table: "Customer", searchFields: ["No.", "Name", "Search Name", "Phone No.", "E-Mail", "VAT Registration No."], resultFields: ["No.", "Name", "Balance (LCY)", "City", "Phone No.", "E-Mail"], description: "Search for customers by number, name, phone, email, or VAT number." },
     { name: "search_items", title: "Search items", table: "Item", searchFields: ["No.", "Description", "Search Description", "Base Unit of Measure", "Vendor No."], resultFields: ["No.", "Description", "Unit Price", "Unit Cost", "Inventory", "Base Unit of Measure", "Type"], description: "Search for items by number, description, unit of measure, or vendor." },

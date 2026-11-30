@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, validateTableName, toMarkdownTable, json, } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerTableMetadataTools(server) {
     server.registerTool("list_tables", {
         title: "List BC tables",

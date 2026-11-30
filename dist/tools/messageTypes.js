@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { resolveTarget, bcTask, bcQueuePost, json } from "../bc/runtime.js";
 import { CHAPTER_KEYS, helpAsText, normalizeImplementationHelp } from "../bc/implementationHelp.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
+import { MCP_SOURCE } from "../bc/constants.js";
 export function registerMessageTypeTools(server) {
     server.registerTool("list_message_types", {
         title: "List message types",
@@ -122,12 +122,12 @@ export function registerMessageTypeTools(server) {
     });
     server.registerTool("invoke_message_type", {
         title: "Invoke message type",
-        description: "Invokes any Cloud Events message type. This is the universal tool for all BC operations — " +
+        description: "Invokes any Bifröst message type. This is the universal tool for all BC operations — " +
             "data queries, record writes, document processing, search, translations, etc. " +
             "Set async=true to queue for background processing. " +
             "First call get_message_type_help for the correct envelope structure.",
         inputSchema: {
-            type: z.string().describe("The Cloud Events message type (e.g. 'Sales.Order.Post')."),
+            type: z.string().describe("The Bifröst message type (e.g. 'Sales.Order.Post')."),
             data: z.union([z.string(), z.record(z.string(), z.unknown())]).optional().describe("Payload — string or JSON object."),
             subject: z.string().optional().describe("Optional subject field."),
             async: z.boolean().optional().describe("If true, queues for async processing and returns a tracking ID."),

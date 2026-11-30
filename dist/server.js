@@ -16,7 +16,7 @@ import { registerIntegrationTimestampTools } from "./tools/integrationTimestamps
 import { registerMemoryConfigTools } from "./tools/memoryConfig.js";
 import { registerIncomingDocumentTools } from "./tools/incomingDocuments.js";
 import { registerCryptoTools } from "./tools/crypto.js";
-import { registerCloudEventsSkillTools } from "./tools/cloudEventsSkill.js";
+import { registerBifrostSkillTools } from "./tools/bifrostSkill.js";
 import { registerBcEventSubscriptionTools } from "./tools/bcEventSubscriptions.js";
 import { registerApiEndpointTools } from "./tools/apiEndpoints.js";
 import { registerDevServicesTools } from "./tools/devServices.js";
@@ -44,7 +44,7 @@ function patchRegisterToolWithStdioAuth(server) {
 export function buildServer() {
     const server = new McpServer({
         name: "origo-bc-mcp",
-        version: "0.1.0",
+        version: "0.2.0",
     });
     patchRegisterToolWithStdioAuth(server);
     registerWhoAmI(server);
@@ -62,7 +62,7 @@ export function buildServer() {
     registerMemoryConfigTools(server);
     registerIncomingDocumentTools(server);
     registerCryptoTools(server);
-    registerCloudEventsSkillTools(server);
+    registerBifrostSkillTools(server);
     registerBcEventSubscriptionTools(server);
     registerApiEndpointTools(server);
     registerDevServicesTools(server);
@@ -72,13 +72,13 @@ export function buildServer() {
     return server;
 }
 /**
- * Builds a lite MCP server with reduced tool count (~23 tools) for local LLMs.
+ * Builds a lite MCP server with reduced tool count (25 tools, including the deprecated skill alias) for local LLMs.
  * Relies on invoke_message_type as the universal tool for most BC operations.
  */
 export function buildLiteServer() {
     const server = new McpServer({
         name: "origo-bc-mcp",
-        version: "0.1.0",
+        version: "0.2.0",
     });
     patchRegisterToolWithStdioAuth(server);
     registerWhoAmI(server); // 1 tool
@@ -87,7 +87,7 @@ export function buildLiteServer() {
     registerAgingTools(server); // 2 tools
     registerPeriodBreakdownTools(server); // 1 tool
     registerCryptoTools(server); // 3 tools
-    registerCloudEventsSkillTools(server); // 1 tool
+    registerBifrostSkillTools(server); // 1 tool + deprecated alias
     registerMemoryConfigTools(server); // 6 tools (user + company memory)
     registerSessionBootstrap(server); // 0 tools (prompts only)
     preserveToolSchemaContract(server);

@@ -3,8 +3,8 @@
  */
 import { z } from "zod";
 import { resolveTarget, bcTask, json } from "../bc/runtime.js";
-const MCP_SOURCE = "Origo-BC Cloud Events MCP";
-const CI_TABLE = "Cloud Events Integration";
+import { MCP_SOURCE } from "../bc/constants.js";
+const CI_TABLE = "Integration ori";
 function ciTableView(source, tableId) {
     return `SORTING(Source,Table Id,Date & Time) ORDER(Descending) WHERE(Source=CONST(${source}),Table Id=CONST(${tableId}),Reversed=CONST(false))`;
 }
@@ -91,7 +91,6 @@ export function registerIntegrationTimestampTools(server) {
             source: MCP_SOURCE,
             subject: CI_TABLE,
             data: JSON.stringify({
-                mode: "modify",
                 data: [{
                         primaryKey: { Source: String(source), TableId: Number(tableId), DateTime: String(dateTime) },
                         fields: { Reversed: "true" },
