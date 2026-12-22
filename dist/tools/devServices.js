@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { getAuthContext } from "../auth/context.js";
 import { resolveTarget, json } from "../bc/runtime.js";
 import { resolveDeveloperBaseUrl, bcDevRequest, findExtensions, automationBoundAction, automationAuthError, defaultSymbolsDir, defaultArtifactDir, downloadToFile, extractAppsFromZip, schemaUpdateModeQuery, tenantQuery, buildAppMultipart, readAppBytes, } from "../bc/developer.js";
-import { runBcTests } from "../bc/runTests.js";
+import { resolveTestLanguage, runBcTests } from "../bc/runTests.js";
 import { runContainerScript } from "../bc/containerScript.js";
 import { automationInstaller, buildCleanAppDataScript, buildInstallScript, buildUninstallScript, installViaAutomation, isGuid, listAllExtensions, reinstallDependents, sshInstaller, } from "../bc/appLifecycle.js";
 import { buildRuntimePackage } from "../bc/runtimePackage.js";
@@ -793,6 +793,11 @@ export function registerDevServicesTools(server) {
                 .describe("Page 130455 filter: run only codeunits declaring this RequiredTestIsolation (pair Disabled with testIsolation=Disabled)."),
             testFunction: z.string().optional().describe("Optional test function name filter."),
             testSuite: z.string().optional().describe("Test suite name (default DEFAULT)."),
+            language: z
+                .enum(["en-US", "is-IS"])
+                .optional()
+                .describe("Language of the test session: en-US (default, 1033) or is-IS (1039). The user's language in My Settings does " +
+                "NOT change it: without language every run is in English. The result returns the language used."),
             companyName: z
                 .string()
                 .optional()
@@ -846,8 +851,9 @@ export function registerDevServicesTools(server) {
         },
     }, async (args) => {
         const ctx = getAuthContext();
+        const language = resolveTestLanguage(args);
         const result = await runBcTests(args, ctx.conn);
-        return json(result);
+        return json({ language, ...result });
     });
 }
 //# sourceMappingURL=devServices.js.map

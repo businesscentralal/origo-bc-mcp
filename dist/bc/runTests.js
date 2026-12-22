@@ -43,6 +43,17 @@ import { fileURLToPath } from "node:url";
 import { randomBytes } from "node:crypto";
 import { canConnectToSsh, ensureCosmoSsh, fetchCosmoSshInfo, sshUsable, wait, } from "../cosmo/ssh.js";
 export { normalizeSshInfo, fetchCosmoSshInfo, sshUsable, wait } from "../cosmo/ssh.js";
+/** Language of the test session. The runner used to open en-US always, whatever language the user had in My Settings. */
+export const TEST_LANGUAGES = ["en-US", "is-IS"];
+export function resolveTestLanguage(input) {
+    const wanted = input.language?.trim();
+    if (!wanted)
+        return "en-US";
+    const match = TEST_LANGUAGES.find((l) => l.toLowerCase() === wanted.toLowerCase());
+    if (!match)
+        throw new Error(`Unsupported test language '${wanted}'. Use one of: ${TEST_LANGUAGES.join(", ")}.`);
+    return match;
+}
 const COSMO_EXEC_TEST_NOTE = "Cosmo Alpaca OpenAPI has no /Container/Exec/{id} test-runner endpoint " +
     "(only deployApp, appinfo, restartServerInstance, backup, dllCollection, eventlog, prepareForBaseApp). " +
     "AL unit tests require SSH into the BC container; Cosmo SSH is in-container (Client Services / " +
@@ -437,6 +448,10 @@ export function buildRemoteTestScript(input, conn, opts) {
         `  if ($testRunnerCodeunitId -and $cmdParams.ContainsKey('testRunnerCodeunitId')) { $params.testRunnerCodeunitId = $testRunnerCodeunitId }`,
         `  if ($requiredTestIsolation -and $cmdParams.ContainsKey('requiredTestIsolation')) { $params.requiredTestIsolation = $requiredTestIsolation }`,
         `  if ($testFunction) { $params.testFunction = $testFunction }`,
+        `  if ($cmdParams.ContainsKey('culture')) { $params.culture = '${resolveTestLanguage(input)}' }`,
+        ...(resolveTestLanguage(input) === "en-US"
+            ? []
+            : [`  else { Write-Host "[MCP] $cmd cannot set the session language; not running the tests in en-US instead."; exit 4 }`]),
         `  try { $params.JUnitResultFileName = $junit } catch { }`,
         `  if ($cmd -eq 'Run-TestsInBcContainer' -or $cmd -eq 'Invoke-NavContainerTests') {`,
         `    $cn = $env:COMPUTERNAME`,
@@ -573,7 +588,7 @@ export function buildRemoteTestScript(input, conn, opts) {
         `          Write-Host "[MCP] New-ClientContext + Run-Tests testPage=$testPage"`,
         `          [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }`,
         `          if (Get-Command Disable-SslVerification -ErrorAction SilentlyContinue) { try { Disable-SslVerification } catch { } }`,
-        `          $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth $authType -credential $cred -interactionTimeout $interactionTimeout -culture 'en-US'`,
+        `          $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth $authType -credential $cred -interactionTimeout $interactionTimeout -culture '${resolveTestLanguage(input)}'`,
         `          $rtParams = @{`,
         `            clientContext = $clientContext`,
         `            TestSuite = $testSuite`,
@@ -907,7 +922,7 @@ async function runHelperLocal(input, conn) {
         "$ErrorActionPreference = 'Stop'",
         "Import-Module BcContainerHelper -ErrorAction Stop",
         `$cred = New-Object pscredential('${escPs(conn.user)}', (ConvertTo-SecureString '${escPs(conn.key)}' -AsPlainText -Force))`,
-        `$params = @{ containerName='${escPs(containerName)}'; credential=$cred; tenant='${escPs(tenant)}'; companyName='${escPs(company)}'; testSuite='${escPs(input.testSuite || "DEFAULT")}'; detailed=$true; returnTrueIfAllPassed=$true; JUnitResultFileName='${escPs(junitPath)}' }`,
+        `$params = @{ containerName='${escPs(containerName)}'; culture='${resolveTestLanguage(input)}'; credential=$cred; tenant='${escPs(tenant)}'; companyName='${escPs(company)}'; testSuite='${escPs(input.testSuite || "DEFAULT")}'; detailed=$true; returnTrueIfAllPassed=$true; JUnitResultFileName='${escPs(junitPath)}' }`,
         input.extensionId ? `$params.extensionId = '${escPs(input.extensionId)}'` : "",
         input.testCodeunit ? `$params.testCodeunit = '${escPs(input.testCodeunit)}'` : "",
         input.testFunction ? `$params.testFunction = '${escPs(input.testFunction)}'` : "",
@@ -1044,6 +1059,8 @@ export function buildLocalTestScript(input, opts) {
         `$clientContextScript = '${escPs(opts.clientContext)}'`,
         `$junit = '${escPs(opts.junitPath)}'`,
         `$timezone = '${escPs(timezone)}'`,
+        `$culture = '${resolveTestLanguage(input)}'`,
+        "Write-Host \"[MCP] Test session language: $culture\"",
         `$testSuite = '${escPs(suite)}'`,
         `$extensionId = '${escPs(input.extensionId || "")}'`,
         `$testCodeunit = '${escPs(codeunitFilter.testCodeunit)}'`,
@@ -1078,7 +1095,7 @@ export function buildLocalTestScript(input, opts) {
         "  $clientContext = $null",
         "  try {",
         '    Write-Host "[MCP] New-ClientContext + Run-Tests testPage=$testPage"',
-        "    $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth 'NavUserPassword' -credential $cred -interactionTimeout ([timespan]::FromMinutes(10)) -culture 'en-US' -timezone $timezone",
+        "    $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth 'NavUserPassword' -credential $cred -interactionTimeout ([timespan]::FromMinutes(10)) -culture $culture -timezone $timezone",
         "    $rtParams = @{ clientContext = $clientContext; TestSuite = $testSuite; detailed = $true; testPage = $testPage; JUnitResultFileName = $junit }",
         "    if ($extensionId) { $rtParams.ExtensionId = $extensionId }",
         "    if ($testPage -eq 130455) {",
