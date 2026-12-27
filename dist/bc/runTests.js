@@ -35,6 +35,7 @@
  * load in pwsh 7 on Linux. Credentials go to pwsh via environment variables,
  * never into the script file or any preview.
  */
+import { acquireTestSlot } from "./testSlots.js";
 import { spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync, chmodSync, } from "node:fs";
 import { tmpdir } from "node:os";
@@ -1199,10 +1200,18 @@ async function runLocalClientServices(input, conn) {
     }), "utf8");
     const pwsh = process.env.MCP_PWSH_PATH?.trim() || (process.platform === "win32" ? "pwsh.exe" : "pwsh");
     const timeoutMs = input.timeoutMs ?? 15 * 60 * 1000;
-    const proc = await runProcess(pwsh, ["-NoProfile", "-NonInteractive", "-File", scriptPath], {
-        timeoutMs,
-        env: { MCP_BC_TEST_USER: conn.user, MCP_BC_TEST_PASSWORD: conn.key },
-    });
+    // The wait is not part of timeoutMs: a run gets its full time once it starts.
+    const slot = await acquireTestSlot();
+    let proc;
+    try {
+        proc = await runProcess(pwsh, ["-NoProfile", "-NonInteractive", "-File", scriptPath], {
+            timeoutMs,
+            env: { MCP_BC_TEST_USER: conn.user, MCP_BC_TEST_PASSWORD: conn.key },
+        });
+    }
+    finally {
+        slot.release();
+    }
     let junitXml;
     if (existsSync(junitPath)) {
         try {
@@ -1238,6 +1247,8 @@ async function runLocalClientServices(input, conn) {
         mode: "local",
         exitCode: proc.exitCode,
         durationMs: proc.durationMs,
+        waitedForSlotMs: slot.waitedMs >= 1000 ? slot.waitedMs : undefined,
+        startedWithoutSlot: slot.waitedMs >= 1000 && !slot.held ? true : undefined,
         passed,
         failed,
         skipped,
