@@ -3,6 +3,7 @@
  * Dev endpoints live under {developerBase}/dev/... (Alpaca: …/{id}dev).
  * REST Automation API uses the normal REST base (…/{id}rest) for uninstall/unpublish.
  */
+import { longRequest } from "./longFetch.js";
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { dirname, join, basename } from "node:path";
 import { tmpdir } from "node:os";
@@ -100,6 +101,7 @@ export async function bcDevRequest(method, pathAndQuery, opts) {
         method,
         headers,
         body: opts?.body ?? undefined,
+        ...(await longRequest()),
     });
     const durationMs = Date.now() - start;
     const respHeaders = headersToObject(res);
@@ -149,6 +151,7 @@ export async function bcAutomationRequest(tenantId, environment, method, relativ
         method,
         headers,
         body: opts?.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        ...(await longRequest()),
     });
     const durationMs = Date.now() - start;
     const rawText = await res.text();
