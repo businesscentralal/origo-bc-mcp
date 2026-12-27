@@ -1040,6 +1040,14 @@ export function shouldRunLocal(input, conn) {
     return Boolean(resolveLocalWebClientBase(input, conn));
 }
 /**
+ * Longest wait for one Client Services call (one codeunit): one minute less than the whole run, so the
+ * session error is reported before the process is ended. Never below 10 minutes (the earlier fixed value).
+ */
+export function localInteractionTimeoutMs(timeoutMs) {
+    const total = Number.isFinite(timeoutMs) ? Number(timeoutMs) : 15 * 60_000;
+    return Math.max(10 * 60_000, Math.floor(total) - 60_000);
+}
+/**
  * pwsh script for mode=local. Credentials are NOT embedded: the script reads
  * MCP_BC_TEST_USER / MCP_BC_TEST_PASSWORD from its environment and clears the password variable.
  */
@@ -1075,6 +1083,7 @@ export function buildLocalTestScript(input, opts) {
         "if (-not $user -or -not $passPlain) { Write-Host '[MCP] NavUserPassword user/key missing on the connection.'; exit 4 }",
         "$cred = New-Object pscredential($user, (ConvertTo-SecureString $passPlain -AsPlainText -Force))",
         "$passPlain = $null",
+        `$interactionTimeoutMs = ${localInteractionTimeoutMs(input.timeoutMs)}`,
         "$clientDll = Join-Path $testAssemblies 'Microsoft.Dynamics.Framework.UI.Client.dll'",
         'if (-not (Test-Path $clientDll)) { Write-Host "[MCP] Microsoft.Dynamics.Framework.UI.Client.dll not found in $testAssemblies"; exit 4 }',
         "$newton = Join-Path $testAssemblies 'Newtonsoft.Json.dll'",
@@ -1090,12 +1099,12 @@ export function buildLocalTestScript(input, opts) {
         "}",
         'Write-Host "[MCP] Client Services URL: $serviceUrl (PowerShell $($PSVersionTable.PSVersion))"',
         "$pagesToTry = @(130455, 130202, 130203, 130409)",
-        "$lastError = ''",
+        "$firstError = ''",
         "foreach ($testPage in $pagesToTry) {",
         "  $clientContext = $null",
         "  try {",
         '    Write-Host "[MCP] New-ClientContext + Run-Tests testPage=$testPage"',
-        "    $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth 'NavUserPassword' -credential $cred -interactionTimeout ([timespan]::FromMinutes(10)) -culture $culture -timezone $timezone",
+        "    $clientContext = New-ClientContext -serviceUrl $serviceUrl -auth 'NavUserPassword' -credential $cred -interactionTimeout ([timespan]::FromMilliseconds($interactionTimeoutMs)) -culture $culture -timezone $timezone",
         "    $rtParams = @{ clientContext = $clientContext; TestSuite = $testSuite; detailed = $true; testPage = $testPage; JUnitResultFileName = $junit }",
         "    if ($extensionId) { $rtParams.ExtensionId = $extensionId }",
         "    if ($testPage -eq 130455) {",
@@ -1112,13 +1121,19 @@ export function buildLocalTestScript(input, opts) {
         "    if ($allPassed -eq $false) { Write-Host '[MCP] Some tests failed'; exit 2 }",
         "    Write-Host '[MCP] Tests finished (local Client Services)'; exit 0",
         "  } catch {",
-        "    $lastError = $_.Exception.Message",
-        '    Write-Host "[MCP] testPage $testPage failed: $lastError"',
+        "    $pageError = $_.Exception.Message",
+        '    if (-not $firstError) { $firstError = "testPage ${testPage}: $pageError" }',
+        '    Write-Host "[MCP] testPage $testPage failed: $pageError"',
+        "    # A client session that timed out or broke is not a missing test page: another page cannot help and only hides this error.",
+        "    if ($pageError -match 'ClientSession State is (TimedOut|InError)') {",
+        '      Write-Host "[MCP] The test session stopped before the tests finished. First error: $firstError. Results so far are incomplete. One call to the server may take at most $([math]::Round($interactionTimeoutMs / 60000, 1)) minutes; a larger timeoutMs raises this. The test can still be running on the server."',
+        "      exit 3",
+        "    }",
         "  } finally {",
         "    if ($clientContext) { try { Remove-ClientContext -clientContext $clientContext } catch { } }",
         "  }",
         "}",
-        'Write-Host "[MCP] All test pages failed. Last Client Services error: $lastError"',
+        'Write-Host "[MCP] All test pages failed. First Client Services error: $firstError"',
         "exit 3",
     ];
     return lines.join("\n");
