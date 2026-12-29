@@ -19,16 +19,20 @@ function dbg(...args) {
 }
 // ── Retry-capable fetch ─────────────────────────────────────────────────────
 async function bcFetch(url, init, retries = 3) {
+    let last = "";
     for (let attempt = 0; attempt <= retries; attempt++) {
         const res = await fetch(url, init);
         if (res.status === 429 || res.status === 503) {
+            // 429 is load, 503 is often a tenant that Business Central cannot open: name the status and the answer.
+            const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 300);
+            last = `HTTP ${res.status}${body ? `: ${body}` : ""}`;
             const retryAfter = Number(res.headers.get("Retry-After") || 2);
             await new Promise((r) => setTimeout(r, retryAfter * 1000));
             continue;
         }
         return res;
     }
-    throw new Error(`BC fetch failed after ${retries} retries`);
+    throw new Error(`BC fetch failed after ${retries} retries (${last})`);
 }
 function buildCustomApiRoute(tenantId, environment, companyId, resource) {
     const ctx = getAuthContext();
