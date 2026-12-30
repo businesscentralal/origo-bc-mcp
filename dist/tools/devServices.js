@@ -791,8 +791,8 @@ export function registerDevServicesTools(server) {
                 .enum(["None", "Disabled", "Codeunit", "Function"])
                 .optional()
                 .describe("Page 130455 filter: run only codeunits declaring this RequiredTestIsolation (pair Disabled with testIsolation=Disabled)."),
-            testFunction: z.string().optional().describe("Optional test function name filter."),
-            testSuite: z.string().optional().describe("Test suite name (default DEFAULT)."),
+            testFunction: z.string().optional().describe("Optional test function name filter: ONE wildcard pattern (* and ?), compared as a whole; '|' does not work here."),
+            testSuite: z.string().optional().describe("Test suite name (default DEFAULT). A named suite must already have test lines; the runner does not fill it."),
             language: z
                 .enum(["en-US", "is-IS"])
                 .optional()

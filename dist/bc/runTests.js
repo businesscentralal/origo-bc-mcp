@@ -55,6 +55,14 @@ export function resolveTestLanguage(input) {
         throw new Error(`Unsupported test language '${wanted}'. Use one of: ${TEST_LANGUAGES.join(", ")}.`);
     return match;
 }
+export const NO_TESTS_RAN_HINT = "No test ran, so this is not a pass. Leave out testSuite unless that suite already has test lines (the runner never fills a new suite), " +
+    "check extensionId and testCodeunitRange (a Business Central filter, '|' works), and give testFunction as ONE wildcard pattern without '|'.";
+/** True when the run was read and holds no test at all: an empty selection must not look like a pass. */
+export function noTestsRan(r) {
+    if (r.passed === undefined && r.failed === undefined && r.skipped === undefined && r.errors === undefined)
+        return false;
+    return !r.passed && !r.failed && !r.skipped && !r.errors;
+}
 const COSMO_EXEC_TEST_NOTE = "Cosmo Alpaca OpenAPI has no /Container/Exec/{id} test-runner endpoint " +
     "(only deployApp, appinfo, restartServerInstance, backup, dllCollection, eventlog, prepareForBaseApp). " +
     "AL unit tests require SSH into the BC container; Cosmo SSH is in-container (Client Services / " +
@@ -865,8 +873,9 @@ async function runViaSsh(input, conn, ssh) {
         skipped = parsed.skipped;
         failures = parsed.failures;
     }
+    const nothingRan = noTestsRan({ passed, failed, skipped, errors });
     return {
-        ok: proc.exitCode === 0,
+        ok: proc.exitCode === 0 && !nothingRan,
         mode: "ssh",
         exitCode: proc.exitCode,
         durationMs: proc.durationMs,
@@ -885,11 +894,13 @@ async function runViaSsh(input, conn, ssh) {
         stdoutPreview: truncate(proc.stdout),
         stderrPreview: truncate((shellUsed !== "pwsh" ? `[MCP] remote shell=${shellUsed}\n` : "") + proc.stderr),
         commandPreview,
-        hint: proc.exitCode === 0
-            ? undefined
-            : "SSH ran in-container Client Services / PsTestFunctions (or Option B codeunit 130201) but tests did not all pass. " +
-                "Cosmo SSH is inside the BC container — not host BcContainerHelper. " +
-                "If pages 130455/130202 fail, check Test Toolkit via Get-NAVAppInfo; verify extensionId/companyName.",
+        hint: nothingRan && proc.exitCode === 0
+            ? NO_TESTS_RAN_HINT
+            : proc.exitCode === 0
+                ? undefined
+                : "SSH ran in-container Client Services / PsTestFunctions (or Option B codeunit 130201) but tests did not all pass. " +
+                    "Cosmo SSH is inside the BC container — not host BcContainerHelper. " +
+                    "If pages 130455/130202 fail, check Test Toolkit via Get-NAVAppInfo; verify extensionId/companyName.",
     };
 }
 async function runHelperLocal(input, conn) {
@@ -963,8 +974,9 @@ async function runHelperLocal(input, conn) {
     catch {
         /* ignore */
     }
+    const nothingRan = noTestsRan({ passed, failed, skipped, errors });
     return {
-        ok: proc.exitCode === 0,
+        ok: proc.exitCode === 0 && !nothingRan,
         mode: "helper",
         exitCode: proc.exitCode,
         durationMs: proc.durationMs,
@@ -977,6 +989,7 @@ async function runHelperLocal(input, conn) {
         stdoutPreview: truncate(proc.stdout),
         stderrPreview: truncate(proc.stderr),
         commandPreview: `${pwsh} -File run-tests.ps1 # containerName=${containerName}`,
+        hint: nothingRan && proc.exitCode === 0 ? NO_TESTS_RAN_HINT : undefined,
     };
 }
 // ── mode=local: native BC (no container) over Client Services ───────────────
@@ -1242,8 +1255,9 @@ async function runLocalClientServices(input, conn) {
     }
     const secrets = [conn.key];
     const missingPwsh = proc.exitCode !== 0 && !proc.stdout.trim() && /ENOENT|not found|not recognized/i.test(proc.stderr);
+    const nothingRan = noTestsRan({ passed, failed, skipped, errors });
     return {
-        ok: proc.exitCode === 0,
+        ok: proc.exitCode === 0 && !nothingRan,
         mode: "local",
         exitCode: proc.exitCode,
         durationMs: proc.durationMs,
@@ -1260,12 +1274,14 @@ async function runLocalClientServices(input, conn) {
         stderrPreview: truncate(redactSecrets(proc.stderr, secrets)),
         commandPreview: `${pwsh} -NoProfile -NonInteractive -File run-tests.ps1 # local Client Services ${serviceUrl}`,
         error: missingPwsh ? `PowerShell (${pwsh}) could not be started in the MCP host.` : undefined,
-        hint: proc.exitCode === 0
-            ? undefined
-            : missingPwsh
-                ? LOCAL_SETUP_HINT
-                : "Local Client Services run did not pass. Exit 2 = tests failed; 3 = every test page failed (check the web client URL, " +
-                    "tenant/company and that the Test Runner app is published); 4 = setup (credentials, Test Assemblies, assembly load).",
+        hint: nothingRan && proc.exitCode === 0
+            ? NO_TESTS_RAN_HINT
+            : proc.exitCode === 0
+                ? undefined
+                : missingPwsh
+                    ? LOCAL_SETUP_HINT
+                    : "Local Client Services run did not pass. Exit 2 = tests failed; 3 = every test page failed (check the web client URL, " +
+                        "tenant/company and that the Test Runner app is published); 4 = setup (credentials, Test Assemblies, assembly load).",
     };
 }
 function sshNotReadyResult(ssh) {
