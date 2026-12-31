@@ -3,38 +3,22 @@
  * Uses the BC Runtime REST API (not Bifröst tasks).
  */
 import { z } from "zod";
-import { resolveTarget, json } from "../bc/runtime.js";
-import { getBcAccessToken, listCompanies } from "../bc/client.js";
-const BC_HOST = "api.businesscentral.dynamics.com";
+import { bcApiRequest, resolveTarget, json } from "../bc/runtime.js";
+const RUNTIME_API = { publisher: "microsoft", group: "runtime", version: "v1.0" };
+const DEFINITIONS = "externalbusinesseventdefinitions";
+const SUBSCRIPTIONS = "externaleventsubscriptions";
 // ── HTTP helpers ────────────────────────────────────────────────────────────
-async function bcApiCall(tenantId, environment, path, method, body) {
-    const token = await getBcAccessToken(tenantId);
-    const url = `https://${BC_HOST}${path}`;
-    const headers = { Authorization: `Bearer ${token}` };
-    if (body)
-        headers["Content-Type"] = "application/json";
-    if (method === "PATCH" || method === "DELETE")
-        headers["If-Match"] = "*";
-    const res = await fetch(url, {
-        method,
-        headers,
-        ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+/** Calls BC in the cloud and on-prem alike; the connection decides the address and the sign-in. */
+async function bcApiCall(t, path, method, body, route = RUNTIME_API) {
+    const res = await bcApiRequest(t.tenantId, t.environment, method, path, { ...route, body });
     if (res.status >= 400) {
-        const text = await res.text();
-        throw new Error(`BC API HTTP ${res.status}: ${text.slice(0, 400)}`);
+        const text = typeof res.body === "string" ? res.body : JSON.stringify(res.body);
+        throw new Error(`BC API HTTP ${res.status}: ${String(text).slice(0, 400)}`);
     }
-    if (res.status === 204 || res.headers.get("content-length") === "0")
-        return {};
-    const text = await res.text();
-    return text ? JSON.parse(text) : {};
+    return (res.body ?? {});
 }
-function defBase(tenantId, environment) {
-    return `/v2.0/${tenantId}/${environment}/api/microsoft/runtime/v1.0/externalbusinesseventdefinitions`;
-}
-function subBase(tenantId, environment) {
-    return `/v2.0/${tenantId}/${environment}/api/microsoft/runtime/v1.0/externaleventsubscriptions`;
-}
+/** The shared secret is never shown whole. */
+const maskState = (v) => (v ? `${String(v).slice(0, 4)}****` : null);
 // ── Registration ────────────────────────────────────────────────────────────
 export function registerBcEventSubscriptionTools(server) {
     server.registerTool("list_bc_business_event_definitions", {
@@ -47,7 +31,7 @@ export function registerBcEventSubscriptionTools(server) {
         },
     }, async ({ filter, companyId }) => {
         const t = await resolveTarget({ companyId });
-        const data = await bcApiCall(t.tenantId, t.environment, defBase(t.tenantId, t.environment), "GET");
+        const data = await bcApiCall(t, DEFINITIONS, "GET");
         let items = (data.value ?? []);
         if (filter) {
             const f = String(filter).toLowerCase();
@@ -58,7 +42,7 @@ export function registerBcEventSubscriptionTools(server) {
             count: items.length,
             definitions: items.map((d) => ({
                 name: d.name, displayName: d.displayName, description: d.description,
-                category: d.category, appId: d.appId, appName: d.appName,
+                category: d.category, eventVersion: d.eventVersion, appId: d.appId, appName: d.appName,
                 appVersion: d.appVersion, appPublisher: d.appPublisher, payload: d.payload,
             })),
         });
@@ -71,7 +55,7 @@ export function registerBcEventSubscriptionTools(server) {
         },
     }, async ({ companyId }) => {
         const t = await resolveTarget({ companyId });
-        const data = await bcApiCall(t.tenantId, t.environment, subBase(t.tenantId, t.environment), "GET");
+        const data = await bcApiCall(t, SUBSCRIPTIONS, "GET");
         const items = (data.value ?? []);
         return json({
             environment: t.environment,
@@ -84,7 +68,8 @@ export function registerBcEventSubscriptionTools(server) {
                 eventName: s.eventName,
                 appId: s.appId,
                 notificationUrl: s.notificationUrl,
-                clientStateMask: s.clientState ? `${String(s.clientState).slice(0, 4)}****` : null,
+                subscriptionState: s.subscriptionState,
+                clientStateMask: maskState(s.clientState),
             })),
         });
     });
@@ -102,15 +87,13 @@ export function registerBcEventSubscriptionTools(server) {
         },
     }, async ({ notificationUrl, eventName, appId, clientState, eventVersion, companyId }) => {
         const t = await resolveTarget({ companyId });
-        // Resolve company for the subscription body
-        const companies = await listCompanies(t.tenantId, t.environment);
-        const company = companyId
-            ? companies.find((c) => c.id === companyId) ?? { id: companyId, displayName: companyId }
-            : companies[0];
+        // The subscription belongs to one company. BC needs its Name, not the display name (which can be longer than 30 characters).
+        const list = await bcApiCall(t, "companies", "GET", undefined, {});
+        const company = (list.value ?? []).find((c) => c.id.toLowerCase() === t.companyId.toLowerCase());
         if (!company)
-            throw new Error("No company found.");
+            throw new Error(`Company ${t.companyId} not found. Use bc_list_companies to see available companies.`);
         const body = {
-            companyName: company.displayName ?? company.id,
+            companyName: company.name,
             companyId: company.id,
             eventName: String(eventName),
             appId: String(appId),
@@ -121,11 +104,11 @@ export function registerBcEventSubscriptionTools(server) {
         const effectiveClientState = clientState ?? process.env.BC_EVENTS_CLIENT_STATE;
         if (effectiveClientState)
             body.clientState = effectiveClientState;
-        const result = await bcApiCall(t.tenantId, t.environment, subBase(t.tenantId, t.environment), "POST", body);
+        const result = await bcApiCall(t, SUBSCRIPTIONS, "POST", body);
         return json({
-            company: company.displayName, environment: t.environment,
+            company: company.displayName || company.name, environment: t.environment,
             eventName, appId, notificationUrl, eventVersion: eventVersion ?? null,
-            result,
+            result: { ...result, ...("clientState" in result ? { clientState: maskState(result.clientState) } : {}) },
         });
     });
     server.registerTool("renew_bc_business_event_subscription", {
@@ -138,8 +121,8 @@ export function registerBcEventSubscriptionTools(server) {
         },
     }, async ({ subscriptionId, notificationUrl, companyId }) => {
         const t = await resolveTarget({ companyId });
-        const path = `${subBase(t.tenantId, t.environment)}(${subscriptionId})`;
-        const result = await bcApiCall(t.tenantId, t.environment, path, "PATCH", { notificationUrl: String(notificationUrl) });
+        const path = `${SUBSCRIPTIONS}(${subscriptionId})`;
+        const result = await bcApiCall(t, path, "PATCH", { notificationUrl: String(notificationUrl) });
         return json({
             environment: t.environment,
             subscriptionId: (result.id || result.subscriptionId || subscriptionId),
@@ -156,8 +139,8 @@ export function registerBcEventSubscriptionTools(server) {
         },
     }, async ({ subscriptionId, companyId }) => {
         const t = await resolveTarget({ companyId });
-        const path = `${subBase(t.tenantId, t.environment)}(${subscriptionId})`;
-        await bcApiCall(t.tenantId, t.environment, path, "DELETE");
+        const path = `${SUBSCRIPTIONS}(${subscriptionId})`;
+        await bcApiCall(t, path, "DELETE");
         return json({ environment: t.environment, subscriptionId, deleted: true });
     });
 }
