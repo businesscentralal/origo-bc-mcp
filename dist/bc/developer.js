@@ -105,7 +105,8 @@ export async function bcDevRequest(method, pathAndQuery, opts) {
     });
     const durationMs = Date.now() - start;
     const respHeaders = headersToObject(res);
-    if (opts?.saveToPath) {
+    // An error answer is text for the caller, never a file named .app.
+    if (opts?.saveToPath && res.status < 400) {
         const buf = Buffer.from(await res.arrayBuffer());
         mkdirSync(dirname(opts.saveToPath), { recursive: true });
         writeFileSync(opts.saveToPath, buf);

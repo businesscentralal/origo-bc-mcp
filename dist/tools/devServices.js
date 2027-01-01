@@ -333,9 +333,14 @@ export function registerDevServicesTools(server) {
             return json({
                 error: `Symbol download failed HTTP ${res.status}`,
                 statusCode: res.status,
-                path: outPath,
-                bytes: res.savedBytes ?? 0,
-                bodyPreview: res.rawText?.slice(0, 400),
+                bodyPreview: res.rawText.slice(0, 400),
+                ...(/is not accessible/i.test(res.rawText)
+                    ? {
+                        hint: "Business Central cannot open this tenant, so the dev endpoint and the API refuse every call, a publish too. " +
+                            "One known cause is an app that is installed but not synchronized. Repair it on the server: " +
+                            "Sync-NAVTenant or Sync-NAVApp for that tenant.",
+                    }
+                    : {}),
             });
         }
         return json({
